@@ -20,9 +20,8 @@
 //   Broadcast.event(new OrderShipped(order).toOthers(req))   // not to the tab that caused it
 import "std"
 import "std/net"
-import "apogee-container"
-import "apogee-events"
-import "apogee-http"
+import { Events } from "apogee-events"
+import { JsonWriter, Request, Response } from "apogee-http"
 
 namespace apogee {
 
@@ -191,7 +190,7 @@ namespace apogee {
         fn broadcasted(event: string, channel: string = "") -> Array<SentBroadcast> {
             return self.sent.filter(fn(s: SentBroadcast) => s.event == event && (channel == "" || s.channels.contains(channel)));
         }
-        fn has(event: string, channel: string = "") -> bool { return self.broadcasted(event, channel).size() > 0; }
+        fn has(event: string, channel: string = "") -> bool { return !self.broadcasted(event, channel).isEmpty(); }
         fn count() -> int { return self.sent.size(); }
     }
 
