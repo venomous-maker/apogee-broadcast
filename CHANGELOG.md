@@ -6,6 +6,14 @@ compiler versions it builds with.
 
 ## Unreleased
 
+Needs grav 1.24.0 or later.
+
+- `SocketsBroadcaster.tls`: the certificates to trust when the server is `https://` with one
+  of your own (apogee-sockets can serve TLS itself now).
+- **Fixed: an `onError` that threw ended the sending thread**: no later event was sent, and
+  `flush()` waited for its whole timeout.
+- `FakeBroadcaster` can be asked while other threads broadcast.
+
 ## 0.2.4 (2026-12-15)
 
 - Dependencies moved to their new releases: apogee-package 0.1.4, apogee-sockets 0.2.4.
