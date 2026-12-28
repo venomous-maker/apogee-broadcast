@@ -148,3 +148,26 @@ test "the whole way: dispatched events reach a subscribed browser, but not the o
     tab2.close()
     server.stop()
 }
+
+test "an onError that throws does not stop later events" {
+    let told = new AtomicInt(0)
+    let b = new SocketsBroadcaster("http://127.0.0.1:${Net.freePort()}", "app-id", "app-key", "app-secret")
+    b.onError = fn(e: Exception) { told.increment(); throw new StateError("onError broke") }
+    for (i in 0..3) { b.broadcast(["orders"], "Tick", new HashMap<string, any>(), "") }
+    assertEq("${b.flush(20000)} ${told.get()}", "true 3")
+}
+
+test "over https, to a server with its own certificate" {
+    let got = new AtomicInt(0)
+    let http = new HttpServer()
+    http.post("/apps/:app/events", fn(req: HttpRequest) -> HttpResponse { got.increment(); return HttpResponse.of(200, "application/json", "{}") })
+    http.startTls(0, TlsContext.selfSigned("127.0.0.1"))
+    try {
+        let b = new SocketsBroadcaster("https://127.0.0.1:${http.port()}", "app-id", "app-key", "app-secret", false)
+        let refused = false
+        try { b.broadcast(["orders"], "Tick", new HashMap<string, any>(), "") } catch (e: StateError) { refused = true }
+        b.tls = TlsContext.insecureClient()
+        b.broadcast(["orders"], "Tick", new HashMap<string, any>(), "")
+        assertEq("${refused} ${got.get()}", "true 1")
+    } finally { http.stop() }
+}
