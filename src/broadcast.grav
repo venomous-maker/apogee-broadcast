@@ -61,6 +61,9 @@ namespace apogee {
         public key: string
         public secret: string
         public onError: fn(Exception) = fn(e: Exception) { IO.eprint("broadcasting failed: " + e.message()); }
+        // For an https:// server with a certificate of your own: which to trust (null: the
+        // system's authorities). Set it before the first event.
+        public tls: TlsContext = null
         private background: bool
         private outbox: Channel<string> = null
         private pending: AtomicInt
@@ -105,7 +108,11 @@ namespace apogee {
                         let next = box.receiveOr("");
                         if (next == "") { break; }
                         try { self.post("/apps/" + self.appId + "/events", next); }
-                        catch (e: Exception) { let tell = self.onError; tell(e); }
+                        catch (e: Exception) {
+                            // (an onError that throws must not end the thread: nothing would be sent again)
+                            let tell = self.onError;
+                            try { tell(e); } catch (x: Exception) { IO.eprint("broadcasting: onError failed: " + x.message()); }
+                        }
                         self.pending.add(-1);
                     }
                 });
@@ -127,7 +134,7 @@ namespace apogee {
             self.lock.lock();
             let c = self.idle.isEmpty() ? null : self.idle.pop();
             self.lock.unlock();
-            if (c == null) { c = new HttpClient(); c.timeoutMs = 10000; }
+            if (c == null) { c = new HttpClient(); c.timeoutMs = 10000; if (self.tls != null) { c.withTls(self.tls); } }
             return c;
         }
         private fn giveBack(c: HttpClient) { self.lock.lock(); if (self.idle.size() < 16) { self.idle.push(c); } self.lock.unlock(); }
@@ -188,10 +195,13 @@ namespace apogee {
         }
         // The events called `event` (on `channel`, when given).
         fn broadcasted(event: string, channel: string = "") -> Array<SentBroadcast> {
-            return self.sent.filter(fn(s: SentBroadcast) => s.event == event && (channel == "" || s.channels.contains(channel)));
+            self.lock.lock();
+            let all = self.sent.copy();
+            self.lock.unlock();
+            return all.filter(fn(s: SentBroadcast) => s.event == event && (channel == "" || s.channels.contains(channel)));
         }
         fn has(event: string, channel: string = "") -> bool { return !self.broadcasted(event, channel).isEmpty(); }
-        fn count() -> int { return self.sent.size(); }
+        fn count() -> int { self.lock.lock(); let n = self.sent.size(); self.lock.unlock(); return n; }
     }
 
     // Who may subscribe to channels whose name matches a pattern.
